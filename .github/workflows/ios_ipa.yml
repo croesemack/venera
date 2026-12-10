@@ -26,7 +26,7 @@ jobs:
           architecture: x64
       - run: xcodebuild -version
       - run: flutter pub get
-      - run: flutter build ios --release --no-codesign
+      - run: flutter build ios --release --no-codesign --verbose
       - name: Package unsigned IPA
         run: |
           APP_VERSION=$(grep "version:" pubspec.yaml | cut -d':' -f2 | tr -d ' ')
