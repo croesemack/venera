@@ -3,12 +3,15 @@ import UIKit
 import UniformTypeIdentifiers
 import Foundation // 添加此行
 
+private let veneraShareGroupID = "group.com.croesemack.venera"
+
 @main
 @objc class AppDelegate: FlutterAppDelegate, UIDocumentPickerDelegate, FlutterStreamHandler {
   var flutterResult: FlutterResult?
   var directoryPath: URL!
   var fileShareSink: FlutterEventSink?
   var pendingSharedFiles = [String]()
+  private var deliveredSharedFilePaths = Set<String>()
 
   // 定义插件通道名称
   private var directoryPicker: DirectoryPicker?
@@ -18,7 +21,11 @@ import Foundation // 添加此行
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     if let url = launchOptions?[.url] as? URL {
-      storeSharedFile(url)
+      if url.scheme == "venera" && url.host == "import" {
+        drainSharedInbox()
+      } else {
+        storeSharedFile(url)
+      }
     }
     let result = super.application(application, didFinishLaunchingWithOptions: launchOptions)
     GeneratedPluginRegistrant.register(with: self)
@@ -66,10 +73,38 @@ import Foundation // 添加此行
   }
 
   override func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey : Any] = [:]) -> Bool {
+    if url.scheme == "venera" && url.host == "import" {
+      drainSharedInbox()
+      return true
+    }
     if storeSharedFile(url) {
       return true
     }
     return super.application(app, open: url, options: options)
+  }
+
+  private func drainSharedInbox() {
+    guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: veneraShareGroupID) else {
+      NSLog("Venera share group container unavailable")
+      return
+    }
+    let inbox = group.appendingPathComponent("shared_comics/inbox", isDirectory: true)
+    guard let files = try? FileManager.default.contentsOfDirectory(at: inbox, includingPropertiesForKeys: nil) else {
+      return
+    }
+    for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+      guard ["cbz", "zip", "7z", "cb7"].contains(file.pathExtension.lowercased()) else { continue }
+      sendSharedFile(file.path)
+    }
+  }
+
+  private func sendSharedFile(_ path: String) {
+    guard deliveredSharedFilePaths.insert(path).inserted else { return }
+    if let sink = fileShareSink {
+      sink(path)
+    } else {
+      pendingSharedFiles.append(path)
+    }
   }
 
   func storeSharedFile(_ url: URL) -> Bool {
@@ -92,11 +127,7 @@ import Foundation // 添加此行
         try FileManager.default.removeItem(at: dest)
       }
       try FileManager.default.copyItem(at: url, to: dest)
-      if let sink = fileShareSink {
-        sink(dest.path)
-      } else {
-        pendingSharedFiles.append(dest.path)
-      }
+      sendSharedFile(dest.path)
       return true
     } catch {
       NSLog("Failed to receive shared comic: \(error)")
@@ -142,6 +173,7 @@ import Foundation // 添加此行
       events(path)
     }
     pendingSharedFiles.removeAll()
+    drainSharedInbox()
     return nil
   }
 
