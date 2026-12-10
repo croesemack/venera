@@ -5,7 +5,10 @@
 #include <stdio.h>
 #include <windows.h>
 
+#include <cctype>
 #include <iostream>
+
+std::vector<std::string> pendingSharedFiles;
 
 void CreateAndAttachConsole() {
   if (::AllocConsole()) {
@@ -39,6 +42,18 @@ std::vector<std::string> GetCommandLineArguments() {
   ::LocalFree(argv);
 
   return command_line_arguments;
+}
+
+bool IsComicArchiveArgument(const std::string& argument) {
+  auto dot = argument.find_last_of('.');
+  if (dot == std::string::npos || dot + 1 >= argument.size()) {
+    return false;
+  }
+  std::string ext = argument.substr(dot + 1);
+  for (auto& ch : ext) {
+    ch = static_cast<char>(::tolower(ch));
+  }
+  return ext == "cbz" || ext == "zip" || ext == "7z" || ext == "cb7";
 }
 
 std::string Utf8FromUtf16(const wchar_t* utf16_string) {

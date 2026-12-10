@@ -72,3 +72,12 @@ Currently, Venera supports the following archive formats:
 - `.cb7`
 - `.zip`
 - `.7z`
+
+## Share or Open
+
+A supported archive can be sent to Venera from another app. Venera copies the file, imports it into the local library, and skips a comic when the same title already exists.
+
+- Android: use Share or Open with, then choose Venera.
+- iOS: use Share or Open in, then choose Venera.
+- macOS: use Open With, then choose Venera.
+- Windows: install Venera, then double-click a `.cbz` or `.cb7`, or use Open with for `.zip` and `.7z`.

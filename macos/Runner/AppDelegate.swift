@@ -2,9 +2,11 @@ import Cocoa
 import FlutterMacOS
 
 @main
-class AppDelegate: FlutterAppDelegate {
+class AppDelegate: FlutterAppDelegate, FlutterStreamHandler {
   var flutterResult: FlutterResult?
   var directoryPath: URL!
+  var fileShareSink: FlutterEventSink?
+  var pendingSharedFiles = [String]()
 
   override func applicationDidFinishLaunching(_ notification: Notification) {
       let controller: FlutterViewController = mainFlutterWindow?.contentViewController as! FlutterViewController
@@ -63,7 +65,66 @@ class AppDelegate: FlutterAppDelegate {
           result(FlutterMethodNotImplemented)
         }
       }
+
+      let fileShareChannel = FlutterEventChannel(name: "venera/file_share", binaryMessenger: controller.engine.binaryMessenger)
+      fileShareChannel.setStreamHandler(self)
     }
+
+  override func application(_ sender: NSApplication, openFile filename: String) -> Bool {
+    return storeSharedFile(filename)
+  }
+
+  override func application(_ application: NSApplication, open urls: [URL]) {
+    for url in urls {
+      _ = storeSharedFile(url.path)
+    }
+  }
+
+  func storeSharedFile(_ filename: String) -> Bool {
+    let url = URL(fileURLWithPath: filename)
+    let ext = url.pathExtension.lowercased()
+    guard ["cbz", "zip", "7z", "cb7"].contains(ext) else {
+      return false
+    }
+    let accessed = url.startAccessingSecurityScopedResource()
+    defer {
+      if accessed {
+        url.stopAccessingSecurityScopedResource()
+      }
+    }
+    do {
+      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("shared_comics", isDirectory: true)
+      try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+      let dest = dir.appendingPathComponent("\(Int(Date().timeIntervalSince1970 * 1000))_\(url.lastPathComponent)")
+      if FileManager.default.fileExists(atPath: dest.path) {
+        try FileManager.default.removeItem(at: dest)
+      }
+      try FileManager.default.copyItem(at: url, to: dest)
+      if let sink = fileShareSink {
+        sink(dest.path)
+      } else {
+        pendingSharedFiles.append(dest.path)
+      }
+      return true
+    } catch {
+      NSLog("Failed to receive shared comic: \(error)")
+      return false
+    }
+  }
+
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+    fileShareSink = events
+    for path in pendingSharedFiles {
+      events(path)
+    }
+    pendingSharedFiles.removeAll()
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    fileShareSink = nil
+    return nil
+  }
 
   func getDirectoryPath() {
       let openPanel = NSOpenPanel()

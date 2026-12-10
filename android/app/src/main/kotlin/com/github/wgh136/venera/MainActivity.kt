@@ -2,6 +2,7 @@ package com.github.wgh136.venera
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
 import android.content.ContentResolver
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -45,6 +46,10 @@ class MainActivity : FlutterFragmentActivity() {
 
     private var textShareHandler: ((String) -> Unit)? = null
 
+    private val sharedFiles = ArrayList<String>()
+
+    private var fileShareHandler: ((String) -> Unit)? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -53,7 +58,11 @@ class MainActivity : FlutterFragmentActivity() {
                 val text = intent.getStringExtra(Intent.EXTRA_TEXT)
                 if (text != null)
                     handleSharedText(text)
+            } else {
+                handleSharedFile(intent)
             }
+        } else if (intent?.action == Intent.ACTION_VIEW) {
+            handleSharedFile(intent)
         }
     }
 
@@ -64,7 +73,11 @@ class MainActivity : FlutterFragmentActivity() {
                 val text = intent.getStringExtra(Intent.EXTRA_TEXT)
                 if (text != null)
                     handleSharedText(text)
+            } else {
+                handleSharedFile(intent)
             }
+        } else if (intent.action == Intent.ACTION_VIEW) {
+            handleSharedFile(intent)
         }
     }
 
@@ -74,6 +87,58 @@ class MainActivity : FlutterFragmentActivity() {
         } else {
             sharedTexts.add(text)
         }
+    }
+
+    private fun handleSharedFile(intent: Intent) {
+        val uri = sharedUri(intent) ?: return
+        Thread {
+            try {
+                val path = copySharedUri(uri)
+                runOnUiThread {
+                    if (fileShareHandler != null) {
+                        fileShareHandler?.invoke(path)
+                    } else {
+                        sharedFiles.add(path)
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("Venera", "Failed to receive shared comic", e)
+            }
+        }.start()
+    }
+
+    private fun sharedUri(intent: Intent): Uri? {
+        val stream = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
+        return stream ?: intent.data
+    }
+
+    private fun copySharedUri(uri: Uri): String {
+        val dir = File(cacheDir, "shared_comics")
+        if (!dir.exists()) {
+            dir.mkdirs()
+        }
+        val name = DocumentFile.fromSingleUri(this, uri)?.name
+            ?: uri.lastPathSegment
+            ?: "shared.cbz"
+        val safeName = name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+        val dest = File(dir, "${System.currentTimeMillis()}_$safeName")
+        contentResolver.openInputStream(uri)?.use { input ->
+            FileOutputStream(dest).use { output ->
+                input.copyTo(output)
+                output.flush()
+            }
+        } ?: throw IllegalStateException("Cannot open shared file")
+        try {
+            val clip = ClipData.newUri(contentResolver, "shared comic", uri)
+            intent.clipData = clip
+        } catch (_: Exception) {
+        }
+        return dest.absolutePath
     }
 
     private fun <I, O> startContractForResult(
@@ -172,6 +237,25 @@ class MainActivity : FlutterFragmentActivity() {
         }
 
         val shareTextChannel = EventChannel(flutterEngine.dartExecutor.binaryMessenger, "venera/text_share")
+        val fileShareChannel = EventChannel(flutterEngine.dartExecutor.binaryMessenger, "venera/file_share")
+        fileShareChannel.setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                    fileShareHandler = { path ->
+                        events.success(path)
+                    }
+                    if (sharedFiles.isNotEmpty()) {
+                        for (path in sharedFiles) {
+                            events.success(path)
+                        }
+                        sharedFiles.clear()
+                    }
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    fileShareHandler = null
+                }
+            })
         shareTextChannel.setStreamHandler(
             object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink) {

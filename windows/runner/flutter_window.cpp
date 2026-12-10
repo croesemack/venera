@@ -10,11 +10,13 @@
 #include <flutter/event_stream_handler_functions.h>
 #include <flutter/standard_method_codec.h>
 #include "flutter/generated_plugin_registrant.h"
+#include "utils.h"
 #include <thread>
 
 #define _CRT_SECURE_NO_WARNINGS
 
-std::unique_ptr<flutter::EventSink<flutter::EncodableValue>>&& mouseEvents = nullptr;
+std::unique_ptr<flutter::EventSink<flutter::EncodableValue>> mouseEvents = nullptr;
+std::unique_ptr<flutter::EventSink<flutter::EncodableValue>> fileShareEvents = nullptr;
 
 std::atomic<bool> mainThreadAlive(true);
 std::atomic<std::chrono::steady_clock::time_point> lastHeartbeat(std::chrono::steady_clock::now());
@@ -113,6 +115,27 @@ bool FlutterWindow::OnCreate() {
 #endif
       result->Success(); // Default response for unhandled method calls
   });
+
+  flutter::EventChannel<> fileShareChannel(
+      flutter_controller_->engine()->messenger(), "venera/file_share",
+      &flutter::StandardMethodCodec::GetInstance());
+  fileShareChannel.SetStreamHandler(
+      std::make_unique<flutter::StreamHandlerFunctions<flutter::EncodableValue>>(
+          [](const flutter::EncodableValue* arguments,
+             std::unique_ptr<flutter::EventSink<flutter::EncodableValue>>&& events)
+              -> std::unique_ptr<flutter::StreamHandlerError<flutter::EncodableValue>> {
+            fileShareEvents = std::move(events);
+            for (const auto& path : pendingSharedFiles) {
+              fileShareEvents->Success(flutter::EncodableValue(path));
+            }
+            pendingSharedFiles.clear();
+            return nullptr;
+          },
+          [](const flutter::EncodableValue* arguments)
+              -> std::unique_ptr<flutter::StreamHandlerError<flutter::EncodableValue>> {
+            fileShareEvents.reset();
+            return nullptr;
+          }));
 
   flutter::EventChannel<> channel2(
     flutter_controller_->engine()->messenger(), "venera/mouse",

@@ -4,9 +4,11 @@ import UniformTypeIdentifiers
 import Foundation // 添加此行
 
 @main
-@objc class AppDelegate: FlutterAppDelegate, UIDocumentPickerDelegate {
+@objc class AppDelegate: FlutterAppDelegate, UIDocumentPickerDelegate, FlutterStreamHandler {
   var flutterResult: FlutterResult?
   var directoryPath: URL!
+  var fileShareSink: FlutterEventSink?
+  var pendingSharedFiles = [String]()
 
   // 定义插件通道名称
   private var directoryPicker: DirectoryPicker?
@@ -15,6 +17,10 @@ import Foundation // 添加此行
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    if let url = launchOptions?[.url] as? URL {
+      storeSharedFile(url)
+    }
+    let result = super.application(application, didFinishLaunchingWithOptions: launchOptions)
     GeneratedPluginRegistrant.register(with: self)
 
     guard let controller = window?.rootViewController as? FlutterViewController else {
@@ -54,7 +60,48 @@ import Foundation // 添加此行
       }
     }
 
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    let fileShareChannel = FlutterEventChannel(name: "venera/file_share", binaryMessenger: controller.binaryMessenger)
+    fileShareChannel.setStreamHandler(self)
+    return result
+  }
+
+  override func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey : Any] = [:]) -> Bool {
+    if storeSharedFile(url) {
+      return true
+    }
+    return super.application(app, open: url, options: options)
+  }
+
+  func storeSharedFile(_ url: URL) -> Bool {
+    let ext = url.pathExtension.lowercased()
+    guard ["cbz", "zip", "7z", "cb7"].contains(ext) else {
+      return false
+    }
+    let accessed = url.startAccessingSecurityScopedResource()
+    defer {
+      if accessed {
+        url.stopAccessingSecurityScopedResource()
+      }
+    }
+    do {
+      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("shared_comics", isDirectory: true)
+      try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+      let name = "\(Int(Date().timeIntervalSince1970 * 1000))_\(url.lastPathComponent)"
+      let dest = dir.appendingPathComponent(name)
+      if FileManager.default.fileExists(atPath: dest.path) {
+        try FileManager.default.removeItem(at: dest)
+      }
+      try FileManager.default.copyItem(at: url, to: dest)
+      if let sink = fileShareSink {
+        sink(dest.path)
+      } else {
+        pendingSharedFiles.append(dest.path)
+      }
+      return true
+    } catch {
+      NSLog("Failed to receive shared comic: \(error)")
+      return false
+    }
   }
 
   func getDirectoryPath() {
@@ -87,5 +134,19 @@ import Foundation // 添加此行
 
   func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
     flutterResult?(nil)
+  }
+
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+    fileShareSink = events
+    for path in pendingSharedFiles {
+      events(path)
+    }
+    pendingSharedFiles.removeAll()
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    fileShareSink = nil
+    return nil
   }
 }
