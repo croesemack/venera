@@ -1,7 +1,7 @@
 import UIKit
 import UniformTypeIdentifiers
 
-private let veneraAppGroup = "group.70f57f00fd6e1a59.1"
+private let veneraAppGroup = "group.__APP_GROUP_ID__"
 private let supportedExtensions: Set<String> = ["cbz", "zip", "7z", "cb7"]
 
 final class ShareViewController: UIViewController {

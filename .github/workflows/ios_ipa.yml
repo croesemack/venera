@@ -1,7 +1,13 @@
 name: Build unsigned iOS IPA
 run-name: Build unsigned iOS IPA
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      app_group_id:
+        description: App Group ID authorized by the signing profile for both the app and share extension
+        required: true
+        type: string
+        default: group.70f57f00fd6e1a59.1
   push:
     branches: [master]
     paths:
@@ -17,8 +23,33 @@ on:
 jobs:
   ipa:
     runs-on: macos-15-intel
+    env:
+      APP_GROUP_ID: ${{ inputs.app_group_id || 'group.70f57f00fd6e1a59.1' }}
     steps:
       - uses: actions/checkout@v4
+      - name: Configure App Group for this signing profile
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          group = os.environ['APP_GROUP_ID'].strip()
+          if not re.fullmatch(r'group\.[A-Za-z0-9.-]+', group):
+              raise SystemExit('APP_GROUP_ID must be an authorized group.* identifier')
+          paths = [
+              'ios/Runner/Runner.entitlements',
+              'ios/ShareExtension/ShareExtension.entitlements',
+              'ios/Runner/AppDelegate.swift',
+              'ios/ShareExtension/ShareViewController.swift',
+          ]
+          marker = 'group.__APP_GROUP_ID__'
+          for name in paths:
+              path = Path(name)
+              text = path.read_text()
+              if marker not in text:
+                  raise SystemExit(f'Missing App Group marker in {name}')
+              path.write_text(text.replace(marker, group))
+          print('Configured both app targets with the supplied App Group.')
+          PY
       - uses: subosito/flutter-action@v2
         with:
           channel: stable

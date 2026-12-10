@@ -3,7 +3,7 @@ import UIKit
 import UniformTypeIdentifiers
 import Foundation // 添加此行
 
-private let veneraShareGroupID = "group.70f57f00fd6e1a59.1"
+private let veneraShareGroupID = "group.__APP_GROUP_ID__"
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, UIDocumentPickerDelegate, FlutterStreamHandler {

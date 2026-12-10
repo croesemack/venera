@@ -78,6 +78,6 @@ Currently, Venera supports the following archive formats:
 A supported archive can be sent to Venera from another app. Venera copies the file, imports it into the local library, and skips a comic when the same title already exists.
 
 - Android: use Share or Open with, then choose Venera.
-- iOS: use Share or Open in, then choose Venera. The app and share extension both use the profile-authorized App Group `group.70f57f00fd6e1a59.1`; re-sign both targets with a profile that includes this group.
+- iOS: use Share or Open in, then choose Venera. The IPA build workflow has an `app_group_id` input: set it to a `group.*` ID authorized by the signing profile, and use that same ID when re-signing both the app and share extension. The default matches the profile supplied for this fork.
 - macOS: use Open With, then choose Venera.
 - Windows: install Venera, then double-click a `.cbz` or `.cb7`, or use Open with for `.zip` and `.7z`.

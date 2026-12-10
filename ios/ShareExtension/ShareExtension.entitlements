@@ -4,7 +4,7 @@
 <dict>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.70f57f00fd6e1a59.1</string>
+		<string>group.__APP_GROUP_ID__</string>
 	</array>
 </dict>
 </plist>
