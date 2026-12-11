@@ -82,7 +82,11 @@ final class ShareViewController: UIViewController {
         let inbox = group.appendingPathComponent("shared_comics/inbox", isDirectory: true)
         try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
         let safeName = URL(fileURLWithPath: originalName).lastPathComponent
-        let destination = inbox.appendingPathComponent("\(UUID().uuidString)_\(safeName)")
+        // Keep the original file name (it becomes the comic title); put each
+        // share in its own unique subfolder so equal names never collide.
+        let shareDir = inbox.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: shareDir, withIntermediateDirectories: true)
+        let destination = shareDir.appendingPathComponent(safeName.isEmpty ? "comic.\(ext)" : safeName)
         try FileManager.default.copyItem(at: sourceURL, to: destination)
         DispatchQueue.main.async {
           self.savedFile = true

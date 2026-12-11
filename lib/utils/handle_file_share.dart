@@ -78,13 +78,35 @@ Future<void> _importOne(String rawPath) async {
     return;
   }
 
+  // Older builds prefixed shared files with "<UUID>_" (or a timestamp),
+  // which then became part of the comic title. Strip it before importing.
+  var importFile = file;
+  final sep = Platform.pathSeparator;
+  final baseName = path.split(sep).last;
+  final prefix = RegExp(
+      r'^([0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}|\d{13})_');
+  final inSharedDir = path.contains('${sep}shared_comics$sep');
+  if (inSharedDir && prefix.hasMatch(baseName)) {
+    final stripped = baseName.replaceFirst(prefix, '');
+    if (stripped.isNotEmpty && !stripped.startsWith('.')) {
+      try {
+        final renamedDir = Directory(
+          '${file.parent.path}${sep}renamed_${DateTime.now().microsecondsSinceEpoch}',
+        )..createSync(recursive: true);
+        importFile = file.copySync('${renamedDir.path}$sep$stripped');
+      } catch (e) {
+        Log.error("Import Shared Comic", "rename failed: $e");
+      }
+    }
+  }
+
   var controller = showLoadingDialog(
     App.rootContext,
     allowCancel: false,
     message: "Importing shared comic".tl,
   );
   try {
-    final comic = await CBZ.import(file);
+    final comic = await CBZ.import(importFile);
     final id = LocalManager().findValidId(comic.comicType);
     await LocalManager().add(comic, id);
     App.rootContext.showMessage(
@@ -98,6 +120,19 @@ Future<void> _importOne(String rawPath) async {
     if (rawPath.startsWith('content://') ||
         path.contains('${Platform.pathSeparator}shared_comics${Platform.pathSeparator}')) {
       await file.deleteIgnoreError();
+      if (importFile.path != file.path) {
+        await importFile.parent.deleteIgnoreError(recursive: true);
+      }
+      // Remove the now-empty per-share subfolder, if any.
+      final parent = file.parent;
+      if (parent.path.split(sep).last != 'shared_comics' &&
+          parent.path.split(sep).last != 'inbox') {
+        try {
+          if (parent.existsSync() && parent.listSync().isEmpty) {
+            parent.deleteSync();
+          }
+        } catch (_) {}
+      }
     }
   }
 }

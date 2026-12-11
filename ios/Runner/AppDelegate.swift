@@ -98,6 +98,18 @@ import Foundation // 添加此行
         continue
       }
       for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+        var isDir: ObjCBool = false
+        FileManager.default.fileExists(atPath: file.path, isDirectory: &isDir)
+        if isDir.boolValue {
+          // Per-share subfolder (keeps the original file name).
+          guard let inner = try? FileManager.default.contentsOfDirectory(at: file, includingPropertiesForKeys: nil) else { continue }
+          for f in inner.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
+          where ["cbz", "zip", "7z", "cb7"].contains(f.pathExtension.lowercased()) {
+            sendSharedFile(f.path)
+          }
+          continue
+        }
+        // Older builds saved files directly in the inbox as "<UUID>_<name>".
         guard ["cbz", "zip", "7z", "cb7"].contains(file.pathExtension.lowercased()) else { continue }
         sendSharedFile(file.path)
       }
@@ -127,11 +139,11 @@ import Foundation // 添加此行
     do {
       let dir = FileManager.default.temporaryDirectory.appendingPathComponent("shared_comics", isDirectory: true)
       try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-      let name = "\(Int(Date().timeIntervalSince1970 * 1000))_\(url.lastPathComponent)"
-      let dest = dir.appendingPathComponent(name)
-      if FileManager.default.fileExists(atPath: dest.path) {
-        try FileManager.default.removeItem(at: dest)
-      }
+      let name = url.lastPathComponent
+      // Unique subfolder keeps the original file name (used as comic title).
+      let shareDir = dir.appendingPathComponent(UUID().uuidString, isDirectory: true)
+      try FileManager.default.createDirectory(at: shareDir, withIntermediateDirectories: true)
+      let dest = shareDir.appendingPathComponent(name)
       try FileManager.default.copyItem(at: url, to: dest)
       sendSharedFile(dest.path)
       return true
