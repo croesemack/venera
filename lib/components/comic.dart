@@ -1626,13 +1626,16 @@ class _SMClipper extends CustomClipper<Rect> {
 
 class SimpleComicTile extends StatelessWidget {
   const SimpleComicTile(
-      {super.key, required this.comic, this.onTap, this.withTitle = false, this.heroID});
+      {super.key, required this.comic, this.onTap, this.withTitle = false, this.titleMaxLines = 1, this.heroID});
 
   final Comic comic;
 
   final void Function()? onTap;
 
   final bool withTitle;
+
+  /// Maximum number of title lines when [withTitle] is true.
+  final int titleMaxLines;
 
   final int? heroID;
 
@@ -1668,40 +1671,47 @@ class SimpleComicTile extends StatelessWidget {
       );
     }
 
-    child = AnimatedTapRegion(
-      borderRadius: 8,
-      onTap: onTap ??
-          () {
-            context.to(
-              () => ComicPage(
-                id: comic.id,
-                sourceKey: comic.sourceKey,
-                cover: comic.cover,
-                title: comic.title,
-                heroID: heroID,
-              ),
-            );
-          },
-      child: child,
-    );
+    final tap = onTap ??
+        () {
+          context.to(
+            () => ComicPage(
+              id: comic.id,
+              sourceKey: comic.sourceKey,
+              cover: comic.cover,
+              title: comic.title,
+              heroID: heroID,
+            ),
+          );
+        };
 
     if (withTitle) {
-      child = Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          child,
-          const SizedBox(height: 4),
-          SizedBox(
-            width: 92,
-            child: Center(
+      // Cover + title share one tap region, so tapping the title works too.
+      child = AnimatedTapRegion(
+        borderRadius: 8,
+        onTap: tap,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            child,
+            const SizedBox(height: 4),
+            SizedBox(
+              width: 98,
               child: Text(
                 comic.title.replaceAll('\n', ''),
-                maxLines: 1,
+                maxLines: titleMaxLines,
                 overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: titleMaxLines > 1 ? ts.s12 : null,
               ),
             ),
-          ),
-        ],
+          ],
+        ),
+      );
+    } else {
+      child = AnimatedTapRegion(
+        borderRadius: 8,
+        onTap: tap,
+        child: child,
       );
     }
 

@@ -219,6 +219,13 @@ class _SyncDataWidgetState extends State<_SyncDataWidget>
   }
 }
 
+/// Height of the horizontal cover rows on the home page: cover (136) plus
+/// vertical padding (4) plus a two-line title (scaled with the text size).
+double _homeTileRowHeight(BuildContext context) {
+  final lineHeight = MediaQuery.textScalerOf(context).scale(12) * 1.4;
+  return 140 + 4 + lineHeight * 2 + 4;
+}
+
 class _History extends StatefulWidget {
   const _History();
 
@@ -297,7 +304,7 @@ class _HistoryState extends State<_History> {
               ).paddingHorizontal(16),
               if (history.isNotEmpty)
                 SizedBox(
-                  height: 136,
+                  height: _homeTileRowHeight(context),
                   child: ListView.builder(
                     scrollDirection: Axis.horizontal,
                     itemCount: history.length,
@@ -306,6 +313,8 @@ class _HistoryState extends State<_History> {
                       return SimpleComicTile(
                         comic: history[index],
                         heroID: heroID,
+                        withTitle: true,
+                        titleMaxLines: 2,
                         onTap: () {
                           context.to(
                             () => ComicPage(
@@ -407,7 +416,7 @@ class _LocalState extends State<_Local> {
               ).paddingHorizontal(16),
               if (local.isNotEmpty)
                 SizedBox(
-                  height: 136,
+                  height: _homeTileRowHeight(context),
                   child: ListView.builder(
                     scrollDirection: Axis.horizontal,
                     itemCount: local.length,
@@ -416,6 +425,8 @@ class _LocalState extends State<_Local> {
                       return SimpleComicTile(
                         comic: local[index],
                         heroID: heroID,
+                        withTitle: true,
+                        titleMaxLines: 2,
                         onTap: () {
                           context.to(
                             () => ComicPage(
