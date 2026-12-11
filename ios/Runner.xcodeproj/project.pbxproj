@@ -18,8 +18,8 @@
 		C0086D072CDEFE6E004596D9 /* DirectoryPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0086D062CDEFE64004596D9 /* DirectoryPicker.swift */; };
 		A10000000000000000000001 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000003 /* ShareViewController.swift */; };
 		A10000000000000000000002 /* VeneraShareExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000004 /* VeneraShareExtension.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
-		A10000000000000000000011 /* VeneraAppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000010 /* VeneraAppGroup.swift */; };
-		A10000000000000000000012 /* VeneraAppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000010 /* VeneraAppGroup.swift */; };
+		B20000000000000000000011 /* VeneraAppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000010 /* VeneraAppGroup.swift */; };
+		B20000000000000000000012 /* VeneraAppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000010 /* VeneraAppGroup.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -86,7 +86,7 @@
 		C22B8A9F3177D4A68EB8F66B /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
 		A10000000000000000000003 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		A10000000000000000000004 /* VeneraShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; includeInIndex = 0; path = VeneraShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		A10000000000000000000010 /* VeneraAppGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VeneraAppGroup.swift; sourceTree = "<group>"; };
+		B20000000000000000000010 /* VeneraAppGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VeneraAppGroup.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -141,7 +141,7 @@
 				9740EEB11CF90186004384FC /* Flutter */,
 				97C146F01CF9000F007C117D /* Runner */,
 				A1000000000000000000000C /* ShareExtension */,
-				A1000000000000000000000D /* Shared */,
+				B2000000000000000000000D /* Shared */,
 				97C146EF1CF9000F007C117D /* Products */,
 				331C8082294A63A400263BE5 /* RunnerTests */,
 				9C8AA19AD676ED6191F93C1C /* Pods */,
@@ -194,10 +194,10 @@
 			path = ShareExtension;
 			sourceTree = "<group>";
 		};
-		A1000000000000000000000D /* Shared */ = {
+		B2000000000000000000000D /* Shared */ = {
 			isa = PBXGroup;
 			children = (
-				A10000000000000000000010 /* VeneraAppGroup.swift */,
+				B20000000000000000000010 /* VeneraAppGroup.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -422,7 +422,7 @@
 			files = (
 				C0086D072CDEFE6E004596D9 /* DirectoryPicker.swift in Sources */,
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
-				A10000000000000000000011 /* VeneraAppGroup.swift in Sources */,
+				B20000000000000000000011 /* VeneraAppGroup.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -432,7 +432,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000000000000000000001 /* ShareViewController.swift in Sources */,
-				A10000000000000000000012 /* VeneraAppGroup.swift in Sources */,
+				B20000000000000000000012 /* VeneraAppGroup.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
