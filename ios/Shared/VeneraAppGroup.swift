@@ -28,6 +28,7 @@ enum VeneraAppGroup {
   /// Number of groups parsed from the code signature / provisioning profiles (diagnostics).
   private(set) static var signatureGroupCount = 0
   private(set) static var profileGroupCount = 0
+  private(set) static var sources = [String: String]()
 
   /// Candidate group identifiers in resolution order (see rule above).
   static let candidates: [String] = {
@@ -38,11 +39,13 @@ enum VeneraAppGroup {
     if let exe = Bundle.main.executableURL {
       let g = groupsFromCodeSignature(of: exe)
       signatureGroupCount = g.count
+      for x in g where sources[x] == nil { sources[x] = "sig" }
       add(g)
     }
     for url in provisionURLs() {
       let g = groupsFromProvision(at: url)
       profileGroupCount += g.count
+      for x in g where sources[x] == nil { sources[x] = "prof" }
       add(g)
     }
     var result = signed
@@ -50,9 +53,9 @@ enum VeneraAppGroup {
       result.remove(at: idx)
       result.insert(buildTimeDefault, at: 0)
     } else {
-      // Always keep the build-time default as the last candidate, even if
-      // parsing the signature/profile failed completely.
+      // Keep the build-time default as the last candidate (last resort only).
       result.append(buildTimeDefault)
+      sources[buildTimeDefault] = "default"
     }
     return result
   }()
@@ -69,7 +72,7 @@ enum VeneraAppGroup {
     var nonNil = [(group: String, url: URL)]()
     for g in candidates {
       guard let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: g) else {
-        notes.append("\(g): nil container")
+        notes.append("\(g) [\(sources[g] ?? "default")]: nil container")
         continue
       }
       nonNil.append((g, url))
@@ -77,9 +80,9 @@ enum VeneraAppGroup {
         try FileManager.default.createDirectory(
           at: inboxURL(in: url), withIntermediateDirectories: true)
         out.append((g, url))
-        notes.append("\(g): ok")
+        notes.append("\(g) [\(sources[g] ?? "default")]: ok")
       } catch {
-        notes.append("\(g): mkdir failed (\((error as NSError).domain) \((error as NSError).code))")
+        notes.append("\(g) [\(sources[g] ?? "default")]: mkdir failed (\((error as NSError).domain) \((error as NSError).code))")
       }
     }
     if out.isEmpty && !nonNil.isEmpty {
@@ -102,7 +105,7 @@ enum VeneraAppGroup {
   /// Human-readable summary for error messages.
   static var diagnosticSummary: String {
     _ = usableContainers
-    return "签名组 \(signatureGroupCount) · 描述文件组 \(profileGroupCount)\n" + diagnostics.joined(separator: "\n")
+    return "sig=\(signatureGroupCount) prof=\(profileGroupCount) default=\(buildTimeDefault)\n" + diagnostics.joined(separator: "\n")
   }
 
   // MARK: - Code signature entitlements
