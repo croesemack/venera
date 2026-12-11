@@ -21,11 +21,7 @@ private let veneraShareGroupID = "group.__APP_GROUP_ID__"
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     if let url = launchOptions?[.url] as? URL {
-      if url.scheme == "venera" && url.host == "import" {
-        drainSharedInbox()
-      } else {
-        storeSharedFile(url)
-      }
+      storeSharedFile(url)
     }
     let result = super.application(application, didFinishLaunchingWithOptions: launchOptions)
     GeneratedPluginRegistrant.register(with: self)
@@ -73,10 +69,6 @@ private let veneraShareGroupID = "group.__APP_GROUP_ID__"
   }
 
   override func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey : Any] = [:]) -> Bool {
-    if url.scheme == "venera" && url.host == "import" {
-      drainSharedInbox()
-      return true
-    }
     if storeSharedFile(url) {
       return true
     }

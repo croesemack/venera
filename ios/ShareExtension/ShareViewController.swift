@@ -6,8 +6,7 @@ private let supportedExtensions: Set<String> = ["cbz", "zip", "7z", "cb7"]
 
 final class ShareViewController: UIViewController {
   private let statusLabel = UILabel()
-  private let openButton = UIButton(type: .system)
-  private var savedFile = false
+  private let actionButton = UIButton(type: .system)
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -18,20 +17,20 @@ final class ShareViewController: UIViewController {
     statusLabel.font = .preferredFont(forTextStyle: .body)
     statusLabel.text = "正在将漫画发送到 Venera…"
 
-    openButton.translatesAutoresizingMaskIntoConstraints = false
-    openButton.setTitle("打开 Venera", for: .normal)
-    openButton.titleLabel?.font = .preferredFont(forTextStyle: .headline)
-    openButton.isHidden = true
-    openButton.addTarget(self, action: #selector(openVenera), for: .touchUpInside)
+    actionButton.translatesAutoresizingMaskIntoConstraints = false
+    actionButton.setTitle("完成", for: .normal)
+    actionButton.titleLabel?.font = .preferredFont(forTextStyle: .headline)
+    actionButton.isHidden = true
+    actionButton.addTarget(self, action: #selector(finishShare), for: .touchUpInside)
 
     view.addSubview(statusLabel)
-    view.addSubview(openButton)
+    view.addSubview(actionButton)
     NSLayoutConstraint.activate([
       statusLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
       statusLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
       statusLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -24),
-      openButton.topAnchor.constraint(equalTo: statusLabel.bottomAnchor, constant: 24),
-      openButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+      actionButton.topAnchor.constraint(equalTo: statusLabel.bottomAnchor, constant: 24),
+      actionButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
     ])
     receiveArchive()
   }
@@ -75,9 +74,8 @@ final class ShareViewController: UIViewController {
         let destination = inbox.appendingPathComponent("\(UUID().uuidString)_\(safeName)")
         try FileManager.default.copyItem(at: sourceURL, to: destination)
         DispatchQueue.main.async {
-          self.savedFile = true
-          self.statusLabel.text = "漫画已接收，正在打开 Venera…"
-          self.openVenera()
+          self.statusLabel.text = "漫画已保存。手动打开 Venera 后会自动导入。"
+          self.actionButton.isHidden = false
         }
       } catch {
         DispatchQueue.main.async { self.showError(error.localizedDescription) }
@@ -85,23 +83,13 @@ final class ShareViewController: UIViewController {
     }
   }
 
-  @objc private func openVenera() {
-    guard savedFile, let url = URL(string: "venera://import") else { return }
-    extensionContext?.open(url) { [weak self] opened in
-      DispatchQueue.main.async {
-        guard let self else { return }
-        if opened {
-          self.extensionContext?.completeRequest(returningItems: nil)
-        } else {
-          self.statusLabel.text = "漫画已保存在共享收件箱。请打开 Venera 导入。"
-          self.openButton.isHidden = false
-        }
-      }
-    }
+  @objc private func finishShare() {
+    extensionContext?.completeRequest(returningItems: nil)
   }
 
   private func showError(_ message: String) {
     statusLabel.text = message
-    openButton.isHidden = true
+    actionButton.setTitle("关闭", for: .normal)
+    actionButton.isHidden = false
   }
 }
