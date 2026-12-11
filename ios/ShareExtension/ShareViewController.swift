@@ -5,6 +5,7 @@ private let supportedExtensions: Set<String> = ["cbz", "zip", "7z", "cb7"]
 
 final class ShareViewController: UIViewController {
   private let statusLabel = UILabel()
+  private let detailLabel = UILabel()
   private let actionButton = UIButton(type: .system)
   private var savedFile = false
 
@@ -17,6 +18,12 @@ final class ShareViewController: UIViewController {
     statusLabel.font = .preferredFont(forTextStyle: .body)
     statusLabel.text = "正在将漫画发送到 Venera…"
 
+    detailLabel.translatesAutoresizingMaskIntoConstraints = false
+    detailLabel.textAlignment = .center
+    detailLabel.numberOfLines = 0
+    detailLabel.font = .preferredFont(forTextStyle: .caption2)
+    detailLabel.textColor = .secondaryLabel
+
     actionButton.translatesAutoresizingMaskIntoConstraints = false
     actionButton.setTitle("打开 Venera", for: .normal)
     actionButton.titleLabel?.font = .preferredFont(forTextStyle: .headline)
@@ -25,12 +32,16 @@ final class ShareViewController: UIViewController {
 
     view.addSubview(statusLabel)
     view.addSubview(actionButton)
+    view.addSubview(detailLabel)
     NSLayoutConstraint.activate([
       statusLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
       statusLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
       statusLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -24),
       actionButton.topAnchor.constraint(equalTo: statusLabel.bottomAnchor, constant: 24),
       actionButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+      detailLabel.topAnchor.constraint(equalTo: actionButton.bottomAnchor, constant: 16),
+      detailLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+      detailLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
     ])
     receiveArchive()
   }
@@ -66,7 +77,7 @@ final class ShareViewController: UIViewController {
           throw NSError(domain: "VeneraShare", code: 1, userInfo: [NSLocalizedDescriptionKey: "仅支持 CBZ、ZIP、7Z 和 CB7 漫画文件。"])
         }
         guard let group = VeneraAppGroup.primaryContainer else {
-          throw NSError(domain: "VeneraShare", code: 2, userInfo: [NSLocalizedDescriptionKey: "无法访问 Venera 共享容器；请确认签名已启用 App Groups。"])
+          throw NSError(domain: "VeneraShare", code: 2, userInfo: [NSLocalizedDescriptionKey: "无法访问 Venera 共享容器；请确认签名已启用 App Groups。\n\n" + VeneraAppGroup.diagnosticSummary])
         }
         let inbox = group.appendingPathComponent("shared_comics/inbox", isDirectory: true)
         try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
@@ -124,8 +135,11 @@ final class ShareViewController: UIViewController {
     completion(false)
   }
 
+  /// Text after the first blank line is shown as small diagnostic detail.
   private func showError(_ message: String) {
-    statusLabel.text = message
+    let parts = message.components(separatedBy: "\n\n")
+    statusLabel.text = parts[0]
+    detailLabel.text = parts.count > 1 ? parts.dropFirst().joined(separator: "\n\n") : nil
     actionButton.isHidden = true
   }
 }

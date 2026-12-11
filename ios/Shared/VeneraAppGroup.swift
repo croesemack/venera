@@ -17,13 +17,17 @@ import Foundation
 ///     Duplicates are removed, keeping the first occurrence.
 ///  2. If the build-time default is among the signed groups (a or b) it is
 ///     moved to the front; otherwise the signer's order is kept.
-///  3. The primary group is the first candidate whose container exists and is
-///     writable. The share extension writes into the primary group; the app
+///  3. The primary group is the first candidate whose container exists and whose inbox
+///     directory can be created (if none, the first non-nil container). The share extension writes into the primary group; the app
 ///     additionally drains every usable candidate, so a signer that gave the
 ///     two targets different group subsets still works as long as one overlaps.
 enum VeneraAppGroup {
   static let buildTimeDefault = "group.__APP_GROUP_ID__"
   private static let entitlementKey = "com.apple.security.application-groups"
+
+  /// Number of groups parsed from the code signature / provisioning profiles (diagnostics).
+  private(set) static var signatureGroupCount = 0
+  private(set) static var profileGroupCount = 0
 
   /// Candidate group identifiers in resolution order (see rule above).
   static let candidates: [String] = {
@@ -32,30 +36,58 @@ enum VeneraAppGroup {
       for g in groups where !g.isEmpty && !signed.contains(g) { signed.append(g) }
     }
     if let exe = Bundle.main.executableURL {
-      add(groupsFromCodeSignature(of: exe))
+      let g = groupsFromCodeSignature(of: exe)
+      signatureGroupCount = g.count
+      add(g)
     }
     for url in provisionURLs() {
-      add(groupsFromProvision(at: url))
+      let g = groupsFromProvision(at: url)
+      profileGroupCount += g.count
+      add(g)
     }
     var result = signed
     if let idx = result.firstIndex(of: buildTimeDefault) {
       result.remove(at: idx)
       result.insert(buildTimeDefault, at: 0)
-    } else if !buildTimeDefault.contains("__APP_GROUP_ID__") {
+    } else {
+      // Always keep the build-time default as the last candidate, even if
+      // parsing the signature/profile failed completely.
       result.append(buildTimeDefault)
     }
     return result
   }()
 
-  /// Writable containers for all candidates, in resolution order.
+  /// One line per candidate explaining why it is (not) usable.
+  private(set) static var diagnostics = [String]()
+
+  /// Usable containers for all candidates, in resolution order. A candidate is
+  /// usable when `containerURL(forSecurityApplicationGroupIdentifier:)` returns
+  /// a URL and the inbox directory exists or can be created inside it.
   static let usableContainers: [(group: String, url: URL)] = {
     var out = [(group: String, url: URL)]()
+    var notes = [String]()
+    var nonNil = [(group: String, url: URL)]()
     for g in candidates {
-      guard let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: g) else { continue }
-      if FileManager.default.isWritableFile(atPath: url.path) {
+      guard let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: g) else {
+        notes.append("\(g): nil container")
+        continue
+      }
+      nonNil.append((g, url))
+      do {
+        try FileManager.default.createDirectory(
+          at: inboxURL(in: url), withIntermediateDirectories: true)
         out.append((g, url))
+        notes.append("\(g): ok")
+      } catch {
+        notes.append("\(g): mkdir failed (\((error as NSError).domain) \((error as NSError).code))")
       }
     }
+    if out.isEmpty && !nonNil.isEmpty {
+      // Never give up while a container exists; later file operations report the real error.
+      out = nonNil
+      notes.append("fallback: using first non-nil container")
+    }
+    diagnostics = notes
     return out
   }()
 
@@ -65,6 +97,12 @@ enum VeneraAppGroup {
 
   static func inboxURL(in container: URL) -> URL {
     container.appendingPathComponent("shared_comics/inbox", isDirectory: true)
+  }
+
+  /// Human-readable summary for error messages.
+  static var diagnosticSummary: String {
+    _ = usableContainers
+    return "签名组 \(signatureGroupCount) · 描述文件组 \(profileGroupCount)\n" + diagnostics.joined(separator: "\n")
   }
 
   // MARK: - Code signature entitlements
