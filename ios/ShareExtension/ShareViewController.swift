@@ -7,6 +7,7 @@ private let supportedExtensions: Set<String> = ["cbz", "zip", "7z", "cb7"]
 final class ShareViewController: UIViewController {
   private let statusLabel = UILabel()
   private let actionButton = UIButton(type: .system)
+  private var savedFile = false
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -18,10 +19,10 @@ final class ShareViewController: UIViewController {
     statusLabel.text = "正在将漫画发送到 Venera…"
 
     actionButton.translatesAutoresizingMaskIntoConstraints = false
-    actionButton.setTitle("完成", for: .normal)
+    actionButton.setTitle("打开 Venera", for: .normal)
     actionButton.titleLabel?.font = .preferredFont(forTextStyle: .headline)
     actionButton.isHidden = true
-    actionButton.addTarget(self, action: #selector(finishShare), for: .touchUpInside)
+    actionButton.addTarget(self, action: #selector(openVenera), for: .touchUpInside)
 
     view.addSubview(statusLabel)
     view.addSubview(actionButton)
@@ -74,8 +75,9 @@ final class ShareViewController: UIViewController {
         let destination = inbox.appendingPathComponent("\(UUID().uuidString)_\(safeName)")
         try FileManager.default.copyItem(at: sourceURL, to: destination)
         DispatchQueue.main.async {
-          self.statusLabel.text = "漫画已保存。手动打开 Venera 后会自动导入。"
-          self.actionButton.isHidden = false
+          self.savedFile = true
+          self.statusLabel.text = "漫画已接收，正在打开 Venera…"
+          self.openVenera()
         }
       } catch {
         DispatchQueue.main.async { self.showError(error.localizedDescription) }
@@ -83,13 +85,48 @@ final class ShareViewController: UIViewController {
     }
   }
 
-  @objc private func finishShare() {
-    extensionContext?.completeRequest(returningItems: nil)
+  /// Opens the host app and then closes the share sheet. If the app cannot be
+  /// opened, the "打开 Venera" button is shown as a manual fallback.
+  @objc private func openVenera() {
+    guard savedFile, let url = URL(string: "venera://import") else { return }
+    openHostApp(url) { [weak self] opened in
+      DispatchQueue.main.async {
+        guard let self else { return }
+        if opened {
+          self.extensionContext?.completeRequest(returningItems: nil)
+        } else {
+          self.statusLabel.text = "漫画已保存在共享收件箱。请打开 Venera 导入。"
+          self.actionButton.isHidden = false
+        }
+      }
+    }
+  }
+
+  /// `NSExtensionContext.open(_:)` only works for Today/iMessage extensions and
+  /// `openURL:` was removed in iOS 18, so a share extension has to walk the
+  /// responder chain to UIApplication and call `open(_:options:completionHandler:)`.
+  /// It is invoked through the runtime because the method is marked unavailable
+  /// in app extensions at compile time.
+  private func openHostApp(_ url: URL, completion: @escaping (Bool) -> Void) {
+    typealias OpenFn = @convention(c) (
+      AnyObject, Selector, URL, [UIApplication.OpenExternalURLOptionsKey: Any],
+      (@convention(block) (Bool) -> Void)?
+    ) -> Void
+    let selector = NSSelectorFromString("openURL:options:completionHandler:")
+    var responder: UIResponder? = self
+    while let current = responder {
+      if current is UIApplication, current.responds(to: selector) {
+        let fn = unsafeBitCast(current.method(for: selector), to: OpenFn.self)
+        fn(current, selector, url, [:], { success in completion(success) })
+        return
+      }
+      responder = current.next
+    }
+    completion(false)
   }
 
   private func showError(_ message: String) {
     statusLabel.text = message
-    actionButton.setTitle("关闭", for: .normal)
-    actionButton.isHidden = false
+    actionButton.isHidden = true
   }
 }
