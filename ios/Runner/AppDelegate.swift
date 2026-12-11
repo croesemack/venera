@@ -3,8 +3,6 @@ import UIKit
 import UniformTypeIdentifiers
 import Foundation // 添加此行
 
-private let veneraShareGroupID = "group.__APP_GROUP_ID__"
-
 @main
 @objc class AppDelegate: FlutterAppDelegate, UIDocumentPickerDelegate, FlutterStreamHandler {
   var flutterResult: FlutterResult?
@@ -89,17 +87,20 @@ private let veneraShareGroupID = "group.__APP_GROUP_ID__"
   }
 
   private func drainSharedInbox() {
-    guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: veneraShareGroupID) else {
-      NSLog("Venera share group container unavailable")
+    let containers = VeneraAppGroup.usableContainers
+    if containers.isEmpty {
+      NSLog("Venera share group container unavailable (candidates: \(VeneraAppGroup.candidates))")
       return
     }
-    let inbox = group.appendingPathComponent("shared_comics/inbox", isDirectory: true)
-    guard let files = try? FileManager.default.contentsOfDirectory(at: inbox, includingPropertiesForKeys: nil) else {
-      return
-    }
-    for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-      guard ["cbz", "zip", "7z", "cb7"].contains(file.pathExtension.lowercased()) else { continue }
-      sendSharedFile(file.path)
+    for container in containers {
+      let inbox = VeneraAppGroup.inboxURL(in: container.url)
+      guard let files = try? FileManager.default.contentsOfDirectory(at: inbox, includingPropertiesForKeys: nil) else {
+        continue
+      }
+      for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+        guard ["cbz", "zip", "7z", "cb7"].contains(file.pathExtension.lowercased()) else { continue }
+        sendSharedFile(file.path)
+      }
     }
   }
 

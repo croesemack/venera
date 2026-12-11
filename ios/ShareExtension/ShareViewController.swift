@@ -1,7 +1,6 @@
 import UIKit
 import UniformTypeIdentifiers
 
-private let veneraAppGroup = "group.__APP_GROUP_ID__"
 private let supportedExtensions: Set<String> = ["cbz", "zip", "7z", "cb7"]
 
 final class ShareViewController: UIViewController {
@@ -66,7 +65,7 @@ final class ShareViewController: UIViewController {
         guard supportedExtensions.contains(ext) else {
           throw NSError(domain: "VeneraShare", code: 1, userInfo: [NSLocalizedDescriptionKey: "仅支持 CBZ、ZIP、7Z 和 CB7 漫画文件。"])
         }
-        guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: veneraAppGroup) else {
+        guard let group = VeneraAppGroup.primaryContainer else {
           throw NSError(domain: "VeneraShare", code: 2, userInfo: [NSLocalizedDescriptionKey: "无法访问 Venera 共享容器；请确认签名已启用 App Groups。"])
         }
         let inbox = group.appendingPathComponent("shared_comics/inbox", isDirectory: true)

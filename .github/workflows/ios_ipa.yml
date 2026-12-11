@@ -4,8 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       app_group_id:
-        description: App Group ID authorized by the signing profile for both the app and share extension
-        required: true
+        description: Optional build-time default App Group (the app detects the real one from its signature at runtime)
+        required: false
         type: string
         default: group.70f57f00fd6e1a59.1
   push:
@@ -38,8 +38,7 @@ jobs:
           paths = [
               'ios/Runner/Runner.entitlements',
               'ios/ShareExtension/ShareExtension.entitlements',
-              'ios/Runner/AppDelegate.swift',
-              'ios/ShareExtension/ShareViewController.swift',
+              'ios/Shared/VeneraAppGroup.swift',
           ]
           marker = 'group.__APP_GROUP_ID__'
           for name in paths:
