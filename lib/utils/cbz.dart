@@ -81,7 +81,15 @@ abstract class CBZ {
     }
   }
 
-  static Future<LocalComic> import(File file) async {
+  /// Imports a comic archive.
+  ///
+  /// If [renameOnDuplicate] is true and a local comic with the same title (or
+  /// the destination folder) already exists, the title gets " (2)", " (3)"…
+  /// appended instead of failing with "already exists".
+  static Future<LocalComic> import(
+    File file, {
+    bool renameOnDuplicate = false,
+  }) async {
     var cache = Directory(FilePath.join(App.cachePath, 'cbz_import'));
     if (cache.existsSync()) cache.deleteSync(recursive: true);
     cache.createSync();
@@ -104,8 +112,29 @@ abstract class CBZ {
       tags: [],
     );
     var old = LocalManager().findByName(metaData.title);
-    if (old != null) {
+    if (old != null && !renameOnDuplicate) {
       throw Exception('Comic with name ${metaData.title} already exists');
+    }
+    if (renameOnDuplicate) {
+      final baseTitle = metaData.title;
+      var candidate = baseTitle;
+      var n = 2;
+      while (LocalManager().findByName(candidate) != null ||
+          Directory(FilePath.join(
+            LocalManager().path,
+            sanitizeFileName(candidate),
+          )).existsSync()) {
+        candidate = '$baseTitle ($n)';
+        n++;
+      }
+      if (candidate != baseTitle) {
+        metaData = ComicMetaData(
+          title: candidate,
+          author: metaData.author,
+          tags: metaData.tags,
+          chapters: metaData.chapters,
+        );
+      }
     }
     var files = cache.listSync().whereType<File>().toList();
     files.removeWhere((e) {

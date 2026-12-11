@@ -106,7 +106,7 @@ Future<void> _importOne(String rawPath) async {
     message: "Importing shared comic".tl,
   );
   try {
-    final comic = await CBZ.import(importFile);
+    final comic = await CBZ.import(importFile, renameOnDuplicate: true);
     final id = LocalManager().findValidId(comic.comicType);
     await LocalManager().add(comic, id);
     App.rootContext.showMessage(
