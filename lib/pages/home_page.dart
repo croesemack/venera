@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher_string.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
+import 'package:venera/foundation/comic_type.dart';
 import 'package:venera/foundation/consts.dart';
 import 'package:venera/foundation/favorites.dart';
 import 'package:venera/foundation/history.dart';
@@ -226,6 +227,96 @@ double _homeTileRowHeight(BuildContext context) {
   return 140 + 4 + lineHeight * 2 + 4;
 }
 
+/// Long-press on a tile in the Home "History" row: confirm, then remove the
+/// history record (same API as the History page). The row refreshes itself
+/// through [HistoryManager]'s listeners.
+void _confirmDeleteHistory(History comic) {
+  showConfirmDialog(
+    context: App.rootContext,
+    title: "Delete".tl,
+    content: comic.title.replaceAll('\n', ''),
+    onConfirm: () {
+      // Same type resolution as HistoryPage._removeHistory.
+      if (comic.sourceKey.startsWith("Unknown")) {
+        HistoryManager().remove(
+          comic.id,
+          ComicType(int.parse(comic.sourceKey.split(':')[1])),
+        );
+      } else if (comic.sourceKey == 'local') {
+        HistoryManager().remove(
+          comic.id,
+          ComicType.local,
+        );
+      } else {
+        HistoryManager().remove(
+          comic.id,
+          ComicType(comic.sourceKey.hashCode),
+        );
+      }
+    },
+  );
+}
+
+/// Long-press on a tile in the Home "Local" row: same confirmation dialog and
+/// delete options as the Local comics page. The row refreshes itself through
+/// [LocalManager]'s listeners (and the History row through [HistoryManager]).
+Future<void> _confirmDeleteLocalComic(LocalComic comic) {
+  return showDialog(
+    context: App.rootContext,
+    builder: (context) {
+      bool removeComicFile = true;
+      bool removeFavoriteAndHistory = true;
+      return StatefulBuilder(builder: (context, setDialogState) {
+        return ContentDialog(
+          title: "Delete".tl,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                comic.title.replaceAll('\n', ''),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ).paddingHorizontal(16).paddingVertical(8),
+              CheckboxListTile(
+                title: Text("Remove local favorite and history".tl),
+                value: removeFavoriteAndHistory,
+                onChanged: (v) {
+                  setDialogState(() {
+                    removeFavoriteAndHistory = !removeFavoriteAndHistory;
+                  });
+                },
+              ),
+              CheckboxListTile(
+                title: Text("Also remove files on disk".tl),
+                value: removeComicFile,
+                onChanged: (v) {
+                  setDialogState(() {
+                    removeComicFile = !removeComicFile;
+                  });
+                },
+              ),
+            ],
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () {
+                context.pop();
+                LocalManager().batchDeleteComics(
+                  [comic],
+                  removeComicFile,
+                  removeFavoriteAndHistory,
+                );
+              },
+              child: Text("Confirm".tl),
+            ),
+          ],
+        );
+      });
+    },
+  );
+}
+
 class _History extends StatefulWidget {
   const _History();
 
@@ -315,6 +406,7 @@ class _HistoryState extends State<_History> {
                         heroID: heroID,
                         withTitle: true,
                         titleMaxLines: 2,
+                        onLongPress: () => _confirmDeleteHistory(history[index]),
                         onTap: () {
                           context.to(
                             () => ComicPage(
@@ -427,6 +519,7 @@ class _LocalState extends State<_Local> {
                         heroID: heroID,
                         withTitle: true,
                         titleMaxLines: 2,
+                        onLongPress: () => _confirmDeleteLocalComic(local[index]),
                         onTap: () {
                           context.to(
                             () => ComicPage(

@@ -1626,11 +1626,14 @@ class _SMClipper extends CustomClipper<Rect> {
 
 class SimpleComicTile extends StatelessWidget {
   const SimpleComicTile(
-      {super.key, required this.comic, this.onTap, this.withTitle = false, this.titleMaxLines = 1, this.heroID});
+      {super.key, required this.comic, this.onTap, this.onLongPress, this.withTitle = false, this.titleMaxLines = 1, this.heroID});
 
   final Comic comic;
 
   final void Function()? onTap;
+
+  /// Called when the tile (cover or title) is long-pressed.
+  final void Function()? onLongPress;
 
   final bool withTitle;
 
@@ -1689,6 +1692,7 @@ class SimpleComicTile extends StatelessWidget {
       child = AnimatedTapRegion(
         borderRadius: 8,
         onTap: tap,
+        onLongPress: onLongPress,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1711,6 +1715,7 @@ class SimpleComicTile extends StatelessWidget {
       child = AnimatedTapRegion(
         borderRadius: 8,
         onTap: tap,
+        onLongPress: onLongPress,
         child: child,
       );
     }
