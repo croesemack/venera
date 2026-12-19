@@ -814,7 +814,9 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
             child: InkWell(
               onTap: () {
                 if (showFloatingButtonValue == 1) {
-                  context.reader.toNextChapter();
+                  if (!context.reader.toNextChapter()) {
+                    context.reader.openNextLocalComic();
+                  }
                 } else if (showFloatingButtonValue == -1) {
                   context.reader.toPrevChapter();
                 }

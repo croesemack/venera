@@ -387,7 +387,9 @@ class _GalleryModeState extends State<_GalleryMode>
             }
           } else if (i == totalPages + 1) {
             if (reader.isLastChapterOfGroup || !reader.toNextChapter()) {
-              controller.jumpToPage(totalPages);
+              if (!reader.openNextLocalComic()) {
+                controller.jumpToPage(totalPages);
+              }
             }
           } else {
             reader.setPage(i);
@@ -925,7 +927,9 @@ class _ContinuousModeState extends State<_ContinuousMode>
             reader.toPrevChapter(toLastPage: true);
           } else if (jumpToNextChapter) {
             context.readerScaffold.setFloatingButton(0);
-            reader.toNextChapter();
+            if (!reader.toNextChapter()) {
+              reader.openNextLocalComic();
+            }
           }
         }
       },
@@ -996,7 +1000,7 @@ class _ContinuousModeState extends State<_ContinuousMode>
             }
           } else if (scrollController.position.pixels >=
                   scrollController.position.maxScrollExtent &&
-              !reader.isLastChapterOfGroup) {
+              (!reader.isLastChapterOfGroup || reader.hasNextLocalComic)) {
             if (!prepareToNextChapter) {
               jumpToPrevChapter = false;
               jumpToNextChapter = false;

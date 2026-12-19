@@ -707,3 +707,104 @@ enum LocalSortType {
     return name;
   }
 }
+
+/// Parsed chapter info of a single-chapter local comic title.
+class LocalChapterTitle {
+  /// Normalized series name (the title without the chapter number).
+  final String seriesKey;
+
+  final double number;
+
+  const LocalChapterTitle(this.seriesKey, this.number);
+}
+
+String _normalizeSeriesKey(String s) {
+  s = s.toLowerCase();
+  s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
+  // Drop separators left around the removed chapter number.
+  final sep = RegExp(r'^[\s\-_\.~·・:：,，、/|\[\]\(\)（）【】]+|[\s\-_\.~·・:：,，、/|\[\]\(\)（）【】]+$');
+  var prev = '';
+  while (prev != s) {
+    prev = s;
+    s = s.replaceAll(sep, '').trim();
+  }
+  return s;
+}
+
+/// Extracts (series, chapter number) from titles such as
+/// `重生的佣兵之王-第63话`, `第063话`, `第63.5话`, `第63章`, `Title Ch.63`,
+/// `Chapter 63`, `EP63`, `#63`, `Title-63`, `Title 63`, optionally followed by
+/// a duplicate suffix ` (2)`. Returns null if no chapter number is found.
+LocalChapterTitle? parseLocalChapterTitle(String title) {
+  var t = title.trim();
+  // Full-width digits / dot -> ASCII.
+  t = t.replaceAllMapped(RegExp(r'[０-９]'), (m) {
+    return String.fromCharCode(m[0]!.codeUnitAt(0) - 0xFEE0);
+  }).replaceAll('．', '.');
+  // Duplicate suffix added by share import: " (2)".
+  t = t.replaceFirst(RegExp(r'\s*\(\d+\)\s*$'), '').trim();
+  if (t.isEmpty) return null;
+
+  const num = r'(\d+(?:\.\d+)?)';
+  final patterns = <RegExp>[
+    // 第63话 / 第 063 章 / 第63.5回 ...
+    RegExp('第\\s*$num\\s*[话話章回集卷篇节節]'),
+    // Chapter 63 / Ch.63 / Ch 63 / EP63 / Episode 63
+    RegExp('(?:chapter|chap|ch|episode|ep)\\.?\\s*$num(?![\\d])', caseSensitive: false),
+    // #63
+    RegExp('#\\s*$num'),
+    // trailing "-63", "_63", " 63", "63"
+    RegExp('(?:^|[\\s\\-_~.·・])$num\\s*$'),
+  ];
+  for (final re in patterns) {
+    final matches = re.allMatches(t).toList();
+    if (matches.isEmpty) continue;
+    final m = matches.last;
+    final n = double.tryParse(m[1]!);
+    if (n == null) continue;
+    final key = _normalizeSeriesKey(
+      t.substring(0, m.start) + ' ' + t.substring(m.end),
+    );
+    if (key.isEmpty) continue;
+    return LocalChapterTitle(key, n);
+  }
+  return null;
+}
+
+bool _isSingleChapterLocal(LocalComic c) =>
+    c.comicType == ComicType.local &&
+    (c.chapters == null || c.chapters!.length <= 1);
+
+final _dupSuffix = RegExp(r'\s*\(\d+\)\s*$');
+
+/// Finds the next single-chapter local comic of the same series, i.e. the one
+/// with the smallest chapter number greater than [current]'s. Returns null if
+/// [current] is not a single-chapter local comic, has no chapter number, or is
+/// the last one of its series.
+LocalComic? findNextLocalChapterComic(
+  LocalComic current, {
+  List<LocalComic>? comics,
+}) {
+  if (!_isSingleChapterLocal(current)) return null;
+  final cur = parseLocalChapterTitle(current.title);
+  if (cur == null) return null;
+  final all = comics ?? LocalManager().getComics(LocalSortType.timeDesc);
+  LocalComic? best;
+  double bestNumber = double.infinity;
+  bool bestIsDuplicate = true;
+  for (final c in all) {
+    if (c.id == current.id && c.comicType == current.comicType) continue;
+    if (!_isSingleChapterLocal(c)) continue;
+    final p = parseLocalChapterTitle(c.title);
+    if (p == null || p.seriesKey != cur.seriesKey) continue;
+    if (p.number <= cur.number) continue;
+    final isDup = _dupSuffix.hasMatch(c.title.trim());
+    if (p.number < bestNumber ||
+        (p.number == bestNumber && bestIsDuplicate && !isDup)) {
+      best = c;
+      bestNumber = p.number;
+      bestIsDuplicate = isDup;
+    }
+  }
+  return best;
+}

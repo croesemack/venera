@@ -268,6 +268,80 @@ class _ReaderState extends State<Reader>
     PaintingBinding.instance.imageCache.maximumSizeBytes = maxImageCacheSize;
   }
 
+  /// Cached lookup of the next single-chapter local comic (by title).
+  bool _nextLocalComicResolved = false;
+  LocalComic? _nextLocalComic;
+  bool _isLoadingNextLocalComic = false;
+
+  /// The next local CBZ of the same series, if this reader shows the last
+  /// chapter of a single-chapter local comic and such a comic exists.
+  LocalComic? get nextLocalComic {
+    if (!_nextLocalComicResolved) {
+      _nextLocalComicResolved = true;
+      if (type == ComicType.local &&
+          isLastChapterOfGroup &&
+          (widget.chapters == null || widget.chapters!.length <= 1)) {
+        try {
+          final current = LocalManager().find(cid, type);
+          if (current != null) {
+            _nextLocalComic = findNextLocalChapterComic(current);
+          }
+        } catch (e, st) {
+          Log.error("Reader", "find next local comic failed: $e", st);
+        }
+      }
+    }
+    return _nextLocalComic;
+  }
+
+  bool get hasNextLocalComic => nextLocalComic != null;
+
+  /// Opens the next local CBZ in place of this reader. Returns true if the
+  /// switch was started.
+  bool openNextLocalComic() {
+    if (_isLoadingNextLocalComic || !mounted) return _isLoadingNextLocalComic;
+    final next = nextLocalComic;
+    if (next == null) return false;
+    _isLoadingNextLocalComic = true;
+
+    // Save this comic's reading progress right away.
+    if (history != null) {
+      updateHistory();
+      _updateHistoryTimer?.cancel();
+      _updateHistoryTimer = null;
+      HistoryManager().addHistory(history!);
+    }
+
+    final nextHistory = HistoryManager().find(next.id, next.comicType);
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 220),
+        reverseTransitionDuration: const Duration(milliseconds: 220),
+        pageBuilder: (context, animation, secondaryAnimation) => Reader(
+          type: next.comicType,
+          cid: next.id,
+          name: next.title,
+          chapters: next.chapters,
+          initialPage: 1,
+          initialChapter: 1,
+          history: nextHistory ??
+              History.fromModel(
+                model: next,
+                ep: 0,
+                page: 0,
+              ),
+          author: next.subtitle,
+          tags: next.tags,
+        ),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          return FadeTransition(opacity: animation, child: child);
+        },
+      ),
+    );
+    App.rootContext.showMessage(message: '已切换至：${next.title}');
+    return true;
+  }
+
   @override
   void dispose() {
     if (isFullscreen) {
