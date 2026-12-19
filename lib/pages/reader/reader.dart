@@ -310,6 +310,7 @@ class _ReaderState extends State<Reader>
 
   @override
   void initState() {
+    LocalManager().addListener(_onLocalComicsChanged);
     page = widget.initialPage ?? 1;
     if (page < 1) {
       page = 1;
@@ -394,23 +395,50 @@ class _ReaderState extends State<Reader>
   bool _nextLocalComicResolved = false;
   LocalComic? _nextLocalComic;
   bool _isLoadingNextLocalComic = false;
+  DateTime? _nextLocalComicCheckedAt;
+
+  /// When local comics change (import / delete), drop the cached result so a
+  /// chapter imported after this reader was opened is picked up.
+  void _onLocalComicsChanged() {
+    _nextLocalComicResolved = false;
+    _nextLocalComic = null;
+    _nextLocalComicCheckedAt = null;
+  }
+
+  bool get _canHaveNextLocalComic =>
+      type == ComicType.local &&
+      isLastChapterOfGroup &&
+      (widget.chapters == null || widget.chapters!.length <= 1);
+
+  void _resolveNextLocalComic() {
+    _nextLocalComicResolved = true;
+    _nextLocalComicCheckedAt = DateTime.now();
+    _nextLocalComic = null;
+    if (!_canHaveNextLocalComic) return;
+    try {
+      // Reads the current rows from the local database every time.
+      final current = LocalManager().find(cid, type);
+      if (current != null) {
+        _nextLocalComic = findNextLocalChapterComic(current);
+      }
+    } catch (e, st) {
+      Log.error("Reader", "find next local comic failed: $e", st);
+    }
+  }
 
   /// The next local CBZ of the same series, if this reader shows the last
   /// chapter of a single-chapter local comic and such a comic exists.
   LocalComic? get nextLocalComic {
     if (!_nextLocalComicResolved) {
-      _nextLocalComicResolved = true;
-      if (type == ComicType.local &&
-          isLastChapterOfGroup &&
-          (widget.chapters == null || widget.chapters!.length <= 1)) {
-        try {
-          final current = LocalManager().find(cid, type);
-          if (current != null) {
-            _nextLocalComic = findNextLocalChapterComic(current);
-          }
-        } catch (e, st) {
-          Log.error("Reader", "find next local comic failed: $e", st);
-        }
+      _resolveNextLocalComic();
+    } else if (_nextLocalComic == null && _canHaveNextLocalComic) {
+      // A cached "no next chapter" is re-checked at most every 300ms, so a
+      // newly imported next chapter is found even if no notification arrived,
+      // without querying the database on every scroll frame.
+      final last = _nextLocalComicCheckedAt;
+      if (last == null ||
+          DateTime.now().difference(last) > const Duration(milliseconds: 300)) {
+        _resolveNextLocalComic();
       }
     }
     return _nextLocalComic;
@@ -422,6 +450,10 @@ class _ReaderState extends State<Reader>
   /// switch was started.
   bool openNextLocalComic() {
     if (_isLoadingNextLocalComic || !mounted) return _isLoadingNextLocalComic;
+    if (_nextLocalComic == null) {
+      // Always use fresh data when actually switching.
+      _resolveNextLocalComic();
+    }
     final next = nextLocalComic;
     if (next == null) return false;
     _isLoadingNextLocalComic = true;
@@ -466,6 +498,7 @@ class _ReaderState extends State<Reader>
 
   @override
   void dispose() {
+    LocalManager().removeListener(_onLocalComicsChanged);
     if (isFullscreen) {
       fullscreen();
     }
