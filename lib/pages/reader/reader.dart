@@ -59,6 +59,128 @@ part 'chapters.dart';
 
 part 'chapter_comments.dart';
 
+OverlayEntry? _centerToastEntry;
+Timer? _centerToastTimer;
+
+/// Shows [message] in the center of the screen for a short time.
+/// A previous center toast is removed first so they never stack.
+void showCenterToast(
+  String message, {
+  Duration duration = const Duration(milliseconds: 1700),
+}) {
+  _removeCenterToast();
+  final overlay = Overlay.maybeOf(App.rootContext, rootOverlay: true);
+  if (overlay == null) {
+    App.rootContext.showMessage(message: message);
+    return;
+  }
+  late final OverlayEntry entry;
+  entry = OverlayEntry(
+    builder: (context) => _CenterToast(
+      message: message,
+      duration: duration,
+    ),
+  );
+  _centerToastEntry = entry;
+  overlay.insert(entry);
+  _centerToastTimer = Timer(duration + const Duration(milliseconds: 300), () {
+    if (identical(_centerToastEntry, entry)) {
+      _removeCenterToast();
+    }
+  });
+}
+
+void _removeCenterToast() {
+  _centerToastTimer?.cancel();
+  _centerToastTimer = null;
+  final entry = _centerToastEntry;
+  _centerToastEntry = null;
+  if (entry != null && entry.mounted) {
+    entry.remove();
+  }
+}
+
+class _CenterToast extends StatefulWidget {
+  const _CenterToast({
+    required this.message,
+    required this.duration,
+  });
+
+  final String message;
+  final Duration duration;
+
+  @override
+  State<_CenterToast> createState() => _CenterToastState();
+}
+
+class _CenterToastState extends State<_CenterToast>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 180),
+  );
+
+  Timer? _hideTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.forward();
+    final visible = widget.duration - const Duration(milliseconds: 220);
+    _hideTimer = Timer(visible, () {
+      if (mounted) _controller.reverse();
+    });
+  }
+
+  @override
+  void dispose() {
+    _hideTimer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: Center(
+          child: FadeTransition(
+            opacity: CurvedAnimation(
+              parent: _controller,
+              curve: Curves.easeOut,
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 32),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
+                ),
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.of(context).size.width - 64,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.black.withAlpha(190),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  widget.message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 extension _ReaderContext on BuildContext {
   _ReaderState get reader => findAncestorStateOfType<_ReaderState>()!;
 
@@ -338,7 +460,7 @@ class _ReaderState extends State<Reader>
         },
       ),
     );
-    App.rootContext.showMessage(message: '已切换至：${next.title}');
+    showCenterToast('已切换至：${next.title}');
     return true;
   }
 

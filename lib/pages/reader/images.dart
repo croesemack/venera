@@ -209,7 +209,28 @@ class _GalleryModeState extends State<_GalleryMode>
     Future.microtask(() {
       context.readerScaffold.setFloatingButton(0);
     });
+    controller.addListener(_onLocalNextPageScroll);
     super.initState();
+  }
+
+  @override
+  void dispose() {
+    controller.removeListener(_onLocalNextPageScroll);
+    controller.dispose();
+    super.dispose();
+  }
+
+  /// Paged mode: when on the last page of a single-chapter local comic that
+  /// has a next local CBZ, switch as soon as the user drags about 1/5 of a
+  /// page past the last page, instead of requiring a full page swipe.
+  void _onLocalNextPageScroll() {
+    if (!controller.hasClients || controller.positions.length != 1) return;
+    if (!reader.isLastChapterOfGroup || !reader.hasNextLocalComic) return;
+    final page = controller.page;
+    if (page == null) return;
+    if (page >= totalPages + 0.2) {
+      reader.openNextLocalComic();
+    }
   }
 
   /// Get the range of images for the given page. [page] is 1-based.
@@ -656,6 +677,11 @@ const Set<PointerDeviceKind> _kTouchLikeDeviceTypes = <PointerDeviceKind>{
 
 const double _kChangeChapterOffset = 160;
 
+/// Overscroll (logical px past the end) that switches to the next local CBZ.
+/// Much smaller than [_kChangeChapterOffset] because iOS rubber-band damping
+/// makes a large overscroll require a very long drag.
+const double _kLocalNextChapterOffset = 36;
+
 class _ContinuousMode extends StatefulWidget {
   const _ContinuousMode({super.key});
 
@@ -701,6 +727,114 @@ class _ContinuousModeState extends State<_ContinuousMode>
   bool prepareToNextChapter = false;
   bool jumpToNextChapter = false;
   bool jumpToPrevChapter = false;
+
+  // Tracking for the easy "pull past the end -> next local CBZ" gesture.
+  bool _localNextPointerDown = false;
+  double _localNextForwardDrag = 0;
+  Offset? _localNextLastMovePos;
+  Duration? _localNextLastMoveTime;
+  double _localNextForwardVelocity = 0;
+  bool _localNextFlickPending = false;
+
+  /// True when this reader is at the end of a single-chapter local comic that
+  /// has a next local CBZ.
+  bool get _localNextAvailable =>
+      reader.isLastChapterOfGroup && reader.hasNextLocalComic;
+
+  double get _nextChapterOffset =>
+      _localNextAvailable ? _kLocalNextChapterOffset : _kChangeChapterOffset;
+
+  /// Forward finger movement (towards the end of the chapter) in logical px.
+  double _forwardDelta(Offset delta) {
+    switch (reader.mode) {
+      case ReaderMode.continuousLeftToRight:
+        return -delta.dx;
+      case ReaderMode.continuousRightToLeft:
+        return delta.dx;
+      default:
+        return -delta.dy;
+    }
+  }
+
+  bool get _atEnd {
+    if (_scrollController == null || !scrollController.hasClients) return false;
+    final pos = scrollController.position;
+    return pos.pixels >= pos.maxScrollExtent - 1;
+  }
+
+  double get _endOverscroll {
+    if (_scrollController == null || !scrollController.hasClients) return 0;
+    final pos = scrollController.position;
+    return pos.pixels - pos.maxScrollExtent;
+  }
+
+  void _triggerLocalNext() {
+    _localNextFlickPending = false;
+    _localNextForwardDrag = 0;
+    if (!mounted || !_localNextAvailable) return;
+    context.readerScaffold.setFloatingButton(0);
+    if (!reader.toNextChapter()) {
+      reader.openNextLocalComic();
+    }
+  }
+
+  void _onLocalNextPointerDown(PointerDownEvent event) {
+    if (fingers != 1) {
+      // Multi-touch (zoom): don't treat as a chapter pull.
+      _localNextPointerDown = false;
+      _localNextForwardDrag = 0;
+      return;
+    }
+    _localNextPointerDown = true;
+    _localNextForwardDrag = 0;
+    _localNextLastMovePos = event.position;
+    _localNextLastMoveTime = event.timeStamp;
+    _localNextForwardVelocity = 0;
+    _localNextFlickPending = false;
+  }
+
+  void _onLocalNextPointerMove(PointerMoveEvent event) {
+    if (!_localNextPointerDown || !_localNextAvailable) return;
+    final last = _localNextLastMovePos;
+    final delta = last == null ? event.delta : event.position - last;
+    final forward = _forwardDelta(delta);
+    final lastTime = _localNextLastMoveTime;
+    if (lastTime != null) {
+      final dt = (event.timeStamp - lastTime).inMicroseconds / 1e6;
+      if (dt > 0) {
+        _localNextForwardVelocity = forward / dt;
+      }
+    }
+    _localNextLastMovePos = event.position;
+    _localNextLastMoveTime = event.timeStamp;
+    if (_atEnd && !isZoomedIn) {
+      // Only count finger movement while already at the end, so scrolling
+      // through the chapter never accumulates towards a switch.
+      _localNextForwardDrag += forward;
+      if (_localNextForwardDrag < 0) _localNextForwardDrag = 0;
+    } else if (!_atEnd) {
+      _localNextForwardDrag = 0;
+    }
+  }
+
+  /// Returns true if the next local CBZ was opened (or a flick check armed).
+  bool _onLocalNextPointerUp() {
+    if (!_localNextPointerDown) return false;
+    _localNextPointerDown = false;
+    if (!_localNextAvailable || fingers != 0) return false;
+    final pulledEnough = _localNextForwardDrag >= _kLocalNextChapterOffset ||
+        _endOverscroll >= _kLocalNextChapterOffset * 0.5;
+    if (_atEnd && pulledEnough) {
+      _triggerLocalNext();
+      return true;
+    }
+    if (_atEnd && _localNextForwardVelocity > 500) {
+      // Quick flick at the bottom: the bounce happens after release.
+      _localNextFlickPending = true;
+    }
+    _localNextForwardDrag = 0;
+    return false;
+  }
 
   bool isZoomedIn = false;
   bool isLongPressing = false;
@@ -805,6 +939,11 @@ class _ContinuousModeState extends State<_ContinuousMode>
   }
 
   void onScroll() {
+    if (_localNextFlickPending &&
+        _endOverscroll >= _kLocalNextChapterOffset * 0.5) {
+      _triggerLocalNext();
+      return;
+    }
     if (prepareToPrevChapter) {
       jumpToNextChapter = false;
       jumpToPrevChapter =
@@ -813,7 +952,7 @@ class _ContinuousModeState extends State<_ContinuousMode>
     } else if (prepareToNextChapter) {
       jumpToNextChapter =
           scrollController.offset >
-          scrollController.position.maxScrollExtent + _kChangeChapterOffset;
+          scrollController.position.maxScrollExtent + _nextChapterOffset;
       jumpToPrevChapter = false;
     }
   }
@@ -902,6 +1041,7 @@ class _ContinuousModeState extends State<_ContinuousMode>
     widget = Listener(
       onPointerDown: (event) {
         fingers++;
+        _onLocalNextPointerDown(event);
         if (fingers > 1 && !disableScroll) {
           setState(() {
             disableScroll = true;
@@ -921,7 +1061,8 @@ class _ContinuousModeState extends State<_ContinuousMode>
             disableScroll = false;
           });
         }
-        if (fingers == 0) {
+        final localNextHandled = _onLocalNextPointerUp();
+        if (fingers == 0 && !localNextHandled) {
           if (jumpToPrevChapter) {
             context.readerScaffold.setFloatingButton(0);
             reader.toPrevChapter(toLastPage: true);
@@ -935,7 +1076,10 @@ class _ContinuousModeState extends State<_ContinuousMode>
       },
       onPointerCancel: (event) {
         fingers--;
+        _localNextPointerDown = false;
+        _localNextForwardDrag = 0;
         if (fingers <= 1 && disableScroll) {
+
           setState(() {
             disableScroll = false;
           });
@@ -947,6 +1091,7 @@ class _ContinuousModeState extends State<_ContinuousMode>
         }
       },
       onPointerMove: (event) {
+        _onLocalNextPointerMove(event);
         Offset value = event.delta;
         if (photoViewController.scale == 1 || fingers != 1) {
           return;
@@ -978,8 +1123,12 @@ class _ContinuousModeState extends State<_ContinuousMode>
       onNotification: (notification) {
         if (notification is ScrollStartNotification) {
           delayedSetIsScrolling(true);
+          if (notification.dragDetails != null) {
+            _localNextFlickPending = false;
+          }
         } else if (notification is ScrollEndNotification) {
           delayedSetIsScrolling(false);
+          _localNextFlickPending = false;
         }
 
         var scale = photoViewController.scale ?? 1.0;
