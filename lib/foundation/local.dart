@@ -754,7 +754,7 @@ LocalChapterTitle? parseLocalChapterTitle(String title) {
     // #63
     RegExp('#\\s*$num'),
     // trailing "-63", "_63", " 63", "63"
-    RegExp('(?:^|[\\s\\-_~.·・])$num\\s\\$'),
+    RegExp(r'(?:^|[\s\-_~.·・])' + num + r'\s*$'),
   ];
   for (final re in patterns) {
     final matches = re.allMatches(t).toList();
