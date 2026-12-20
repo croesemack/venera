@@ -18,6 +18,7 @@ import 'package:venera/components/custom_slider.dart';
 import 'package:venera/components/rich_comment_content.dart';
 import 'package:venera/components/window_frame.dart';
 import 'package:venera/foundation/app.dart';
+import 'package:venera/foundation/app_page_route.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/cache_manager.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
@@ -467,11 +468,11 @@ class _ReaderState extends State<Reader>
     }
 
     final nextHistory = HistoryManager().find(next.id, next.comicType);
+    // Use the app's own route so the iOS edge swipe-back gesture keeps
+    // working after switching to the next local chapter.
     Navigator.of(context).pushReplacement(
-      PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 220),
-        reverseTransitionDuration: const Duration(milliseconds: 220),
-        pageBuilder: (context, animation, secondaryAnimation) => Reader(
+      AppPageRoute(
+        builder: (context) => Reader(
           type: next.comicType,
           cid: next.id,
           name: next.title,
@@ -487,9 +488,6 @@ class _ReaderState extends State<Reader>
           author: next.subtitle,
           tags: next.tags,
         ),
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          return FadeTransition(opacity: animation, child: child);
-        },
       ),
     );
     showCenterToast('已切换至：${next.title}');
